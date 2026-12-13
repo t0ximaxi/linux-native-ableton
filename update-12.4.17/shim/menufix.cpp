@@ -87,6 +87,8 @@ void installPointerWarp();
 void installScaleFollow();
 void installWheelGestures(); // wheelgestures.cpp
 void installMenuPlacement(); // menuplacement.cpp
+void installMaxAudioFormats(); // maxaudioformats.cpp
+void installMaxErrorFix();     // maxerror.cpp
 
 namespace {
 
@@ -299,5 +301,7 @@ static void installMenuCloser()
     installScaleFollow();
     installWheelGestures();
     installMenuPlacement();
+    installMaxAudioFormats();
+    installMaxErrorFix();
 }
 Q_COREAPP_STARTUP_FUNCTION(installMenuCloser)

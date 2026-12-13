@@ -24,8 +24,10 @@
 // creep, and a maximized one could be pushed past the work area. During
 // SetZoom such a resize is dropped: the window keeps its pixel size, as on
 // Windows. Any resize Live asks for is limited to the work area of the
-// window's screen (with the window frame), so a window Live restores or
-// enlarges never ends up under a panel or past the screen edge. The work area
+// window's screen (with the window frame), or to the window's current size
+// when that is larger, so a window Live restores or enlarges never ends up
+// under a panel or past the screen edge, and a size the user dragged the
+// window to is kept. The work area
 // is read in X pixels (KWin on Wayland reports it in scaled units), and a
 // maximized or full-screen window is left at the window manager's size.
 //
@@ -184,15 +186,15 @@ void setNoMinimize(Display *dpy, Window window)
     XChangeProperty(dpy, window, atom, atom, 32, PropModeReplace, reinterpret_cast<unsigned char *>(hints), 5);
 }
 
-// Root window property `name` (32-bit cardinals), empty when missing.
-std::vector<long> rootCardinals(Display *dpy, const char *name)
+// Root window property `name` (32-bit values of type `wanted`), empty when missing.
+std::vector<long> rootCardinals(Display *dpy, const char *name, Atom wanted = XA_CARDINAL)
 {
     std::vector<long> values;
     Atom type;
     int format;
     unsigned long items, rest;
     unsigned char *data = nullptr;
-    if (XGetWindowProperty(dpy, DefaultRootWindow(dpy), XInternAtom(dpy, name, False), 0, 1024, False, XA_CARDINAL,
+    if (XGetWindowProperty(dpy, DefaultRootWindow(dpy), XInternAtom(dpy, name, False), 0, 1024, False, wanted,
                            &type, &format, &items, &rest, &data)
             == Success
         && data && format == 32)
@@ -202,7 +204,38 @@ std::vector<long> rootCardinals(Display *dpy, const char *name)
     return values;
 }
 
+// The work area of the screen `screenRect` (X pixels) from the window manager's
+// list of one work area per monitor, _GTK_WORKAREAS_D<desktop> (Muffin, Mutter
+// and Marco write it; KWin and Xfwm do not), else an empty rectangle. Read as
+// GTK 3 reads it: only when _NET_SUPPORTED names _GTK_WORKAREAS (a list left by
+// an earlier window manager is ignored), each entry matched to the monitor it
+// lies on.
+QRect monitorWorkArea(Display *dpy, long desktop, qreal units, const QRect &screenRect)
+{
+    const std::vector<long> areas = rootCardinals(dpy, ("_GTK_WORKAREAS_D" + std::to_string(desktop)).c_str());
+    if (areas.size() < 4)
+        return {};
+    const std::vector<long> supported = rootCardinals(dpy, "_NET_SUPPORTED", XA_ATOM);
+    if (std::find(supported.begin(), supported.end(), long(XInternAtom(dpy, "_GTK_WORKAREAS", False))) == supported.end())
+        return {};
+    QRect best;
+    for (size_t i = 0; i + 4 <= areas.size(); i += 4) {
+        const QRect area = QRect(qRound(areas[i] * units), qRound(areas[i + 1] * units), qRound(areas[i + 2] * units),
+                                 qRound(areas[i + 3] * units))
+            & screenRect;
+        if (qint64(area.width()) * area.height() > qint64(best.width()) * best.height())
+            best = area;
+    }
+    return best;
+}
+
 // The work area of `screen` in X pixels.
+//
+// _NET_WORKAREA is one rectangle for the whole desktop. With several screens
+// Muffin and Mutter write the largest that fits on all of them: a 1920x1080
+// laptop screen with a panel beside a 2560x1440 one gives 0,0 4480x1040, which
+// cuts 400 px off the larger screen. So the window manager's list per monitor
+// is used where there is one (monitorWorkArea), and _NET_WORKAREA elsewhere.
 //
 // KWin on Wayland writes _NET_WORKAREA and _NET_DESKTOP_GEOMETRY in its own
 // scaled units, not in X pixels, when Xwayland clients scale themselves
@@ -221,11 +254,8 @@ QRect nativeWorkArea(QScreen *screen)
     Display *dpy = ownDisplay();
     if (!dpy)
         return screenRect;
-    const std::vector<long> area = rootCardinals(dpy, "_NET_WORKAREA"); // x, y, w, h per desktop
     const std::vector<long> current = rootCardinals(dpy, "_NET_CURRENT_DESKTOP");
     const size_t at = current.empty() ? 0 : size_t(current[0]) * 4;
-    if (area.size() < at + 4)
-        return screenRect;
     qreal units = 1;
     const std::vector<long> desktop = rootCardinals(dpy, "_NET_DESKTOP_GEOMETRY");
     Window root;
@@ -239,6 +269,12 @@ QRect nativeWorkArea(QScreen *screen)
         tracedUnits = qRound(units * 100);
         menufixTrace("window: work area reported in units of %d/100 px\n", tracedUnits);
     }
+    const QRect monitor = monitorWorkArea(dpy, current.empty() ? 0 : current[0], units, screenRect);
+    if (!monitor.isEmpty())
+        return monitor;
+    const std::vector<long> area = rootCardinals(dpy, "_NET_WORKAREA"); // x, y, w, h per desktop
+    if (area.size() < at + 4)
+        return screenRect;
     const QRect work(qRound(area[at] * units), qRound(area[at + 1] * units), qRound(area[at + 2] * units),
                      qRound(area[at + 3] * units));
     const QRect fit = work & screenRect;
@@ -402,7 +438,14 @@ extern "C" void _ZN7QWidget6resizeERK5QSize(QWidget *w, const QSize &size)
     // A maximized or full-screen window has the size the window manager gave it.
     const QSize fit = (w->windowState() & (Qt::WindowMaximized | Qt::WindowFullScreen))
         ? size
-        : size.boundedTo(workAreaSize(w));
+        // Never smaller than the window already is: while the user drags an
+        // edge, Live answers each new size from the window manager with a
+        // resize to that size, and cutting it to the work area pulled the
+        // window back on every step (stale or black areas along the edge).
+        // The work area can be too small for a screen (one desktop-wide
+        // rectangle, see nativeWorkArea), so only growth Live asks for
+        // itself is limited.
+        : size.boundedTo(workAreaSize(w).expandedTo(w->size()));
     if (fit != size)
         menufixTrace("window: %dx%d limited to the work area\n", size.width(), size.height());
     real(w, fit);

@@ -56,7 +56,9 @@ Live-style menus and title bar colour (`LIVE_MENU_LOOK=0`, `LIVE_TITLE_COLOUR=0`
 menus that open next to what opened them and stay on the screen at fractional scales, with
 all four frame lines (`LIVE_MENU_PLACEMENT=0`, `LIVE_MENU_EDGES=0`; Live's screen lookup is at
 0x20473a0 in 12.4.16 and 12.4.17), and JACK channel counts from the start without `LIVE_JACK_OUTPUTS` /
-`LIVE_JACK_INPUTS`.
+`LIVE_JACK_INPUTS`. MP3 and M4A files in Max for Live devices (`LIVE_MAX_MP3=0` turns it off), Max objects' error messages
+(`LIVE_MAX_ERRORS=0`) and the two-screen fix for menus and window height (the desktop's single work area is no
+longer applied to the larger screen) work as in the main shim.
 
 ## What changed in the shim for 12.4.17
 

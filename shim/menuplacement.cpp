@@ -90,13 +90,24 @@ LiveRect screenAt(const LivePoint *point)
     // scale. Rounded inwards, so the area never reaches past the screen.
     const QRect geometry = screen->geometry();
     const qreal scale = screen->devicePixelRatio() > 0 ? screen->devicePixelRatio() : 1;
-    const QRect work = screenWorkArea(screen);
     const QPoint origin = geometry.topLeft();
-    LiveRect r;
-    r.left = origin.x() + int(std::ceil((work.left() - origin.x()) / scale - 1e-6));
-    r.top = origin.y() + int(std::ceil((work.top() - origin.y()) / scale - 1e-6));
-    r.right = origin.x() + int(std::floor((work.left() + work.width() - origin.x()) / scale + 1e-6));
-    r.bottom = origin.y() + int(std::floor((work.top() + work.height() - origin.y()) / scale + 1e-6));
+    const auto toLive = [&](const QRect &work) {
+        LiveRect r;
+        r.left = origin.x() + int(std::ceil((work.left() - origin.x()) / scale - 1e-6));
+        r.top = origin.y() + int(std::ceil((work.top() - origin.y()) / scale - 1e-6));
+        r.right = origin.x() + int(std::floor((work.left() + work.width() - origin.x()) / scale + 1e-6));
+        r.bottom = origin.y() + int(std::floor((work.top() + work.height() - origin.y()) / scale + 1e-6));
+        return r;
+    };
+    LiveRect r = toLive(screenWorkArea(screen));
+    // A point outside the work area: Live finds no place for the menu in a
+    // rectangle without the point and squeezes it to an empty, flickering
+    // scroll stub, so the whole screen is used. This happens with a
+    // full-screen window over a panel, and with several screens under a window
+    // manager that gives only one work area for the whole desktop, which can
+    // end in the middle of a larger screen (window.cpp's nativeWorkArea).
+    if (point->x < r.left || point->x >= r.right || point->y < r.top || point->y >= r.bottom)
+        r = toLive(QRect(origin, geometry.size() * scale));
     const QRect traced(QPoint(r.left, r.top), QPoint(r.right - 1, r.bottom - 1));
     if (traced != lastTraced) {
         lastTraced = traced;

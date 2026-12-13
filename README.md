@@ -48,6 +48,8 @@ You can join the Discord server for discussions (our project is in channel #nati
 - Push 2 and Push 3 run through the Push 3 companion program, as on a standalone Push 3. The installer offers a udev rule for USB access. Not tested here (no Push hardware).
 - Max for Live device interfaces are hidden in Clip view and over a collapsed detail area, and placed and scaled correctly at desktop scales other than 100 %. `LIVE_MAX_VIEWS=0` turns this off.
 - Your own themes: put `.ask` files into `~/.local/share/Ableton/Themes/Live 12/` (Live 11: `Themes/Live 11/`) and restart Live.
+- MP3 and M4A (AAC, HE-AAC, ALAC) files load into Max for Live devices and Max objects (Granulator III, `buffer~`, `polybuffer~`, `sfplay~`), decoded with Live's own FFmpeg. `LIVE_MAX_MP3=0` turns it off.
+- A Max object that reports an error (for example `sfplay~` with a file it cannot open) no longer crashes Live; the message goes to the Max window. `LIVE_MAX_ERRORS=0` turns it off.
 
 **Fixes**
 - Instruments, Audio Effects, MIDI Effects, Modulators and Max for Live were empty in the browser with the default install folder (Live skips paths with a hidden folder such as `.local`).
@@ -56,6 +58,7 @@ You can join the Discord server for discussions (our project is in channel #nati
 - Export Audio of many or long tracks failed with "No space left on device": its temporary files now go to `~/.cache/Ableton/Temp` on disk instead of RAM (`LIVE_TEMP_DIR` chooses another folder).
 - Live crashed at start when `XDG_CONFIG_HOME`, `XDG_DATA_HOME` or `XDG_CACHE_HOME` was set but empty.
 - The portable version keeps its data in its own folder, also when `XDG_*_HOME` variables are set in your session.
+- With two screens of different sizes (a laptop and a larger monitor), drop-down menus low on the larger screen opened as a small empty box or not at all, and the window could not be dragged taller than the smaller screen. Tested on Cinnamon, GNOME (X11 and Wayland) and KDE Plasma (Wayland), at 100 % and 125 %.
 
 <br>
 
